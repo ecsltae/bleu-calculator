@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Calculateur BLEU — TP Mission Statement</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: "Segoe UI", Arial, sans-serif;
+      background: #fff;
+      color: #111;
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 48px 32px;
+    }
+
+    h1 {
+      font-size: 2rem;
+      font-weight: 300;
+      margin-bottom: 6px;
+    }
+
+    .subtitle {
+      font-size: 0.95rem;
+      color: #666;
+      margin-bottom: 40px;
+    }
+
+    .row {
+      display: flex;
+      gap: 24px;
+      margin-bottom: 24px;
+    }
+
+    .col {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+
+    label {
+      font-size: 0.85rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #444;
+      margin-bottom: 8px;
+    }
+
+    textarea {
+      width: 100%;
+      height: 200px;
+      padding: 14px;
+      font-size: 0.9rem;
+      line-height: 1.6;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      resize: vertical;
+      font-family: inherit;
+      color: #111;
+    }
+
+    textarea:focus {
+      outline: none;
+      border-color: #111;
+    }
+
+    button {
+      display: block;
+      width: 100%;
+      padding: 14px;
+      font-size: 1rem;
+      font-weight: 600;
+      background: #111;
+      color: #fff;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      letter-spacing: 0.03em;
+      transition: background 0.15s;
+    }
+
+    button:hover { background: #333; }
+
+    #result {
+      margin-top: 32px;
+      display: none;
+    }
+
+    .score-box {
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      padding: 28px 32px;
+      margin-bottom: 20px;
+    }
+
+    .score-label {
+      font-size: 0.8rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #666;
+      margin-bottom: 6px;
+    }
+
+    .score-value {
+      font-size: 3.5rem;
+      font-weight: 300;
+      line-height: 1;
+    }
+
+    .score-value.high  { color: #1a7a1a; }
+    .score-value.mid   { color: #b07000; }
+    .score-value.low   { color: #c0392b; }
+
+    .score-interp {
+      margin-top: 10px;
+      font-size: 0.9rem;
+      color: #555;
+    }
+
+    .details {
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+
+    .details table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+    }
+
+    .details th {
+      background: #f5f5f5;
+      padding: 10px 16px;
+      text-align: left;
+      font-weight: 600;
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #555;
+    }
+
+    .details td {
+      padding: 10px 16px;
+      border-top: 1px solid #eee;
+    }
+
+    .details tr:last-child td { border-bottom: none; }
+
+    .note {
+      margin-top: 20px;
+      font-size: 0.8rem;
+      color: #888;
+      line-height: 1.6;
+    }
+
+    .error-box {
+      border: 1px solid #e74c3c;
+      border-radius: 4px;
+      padding: 16px 20px;
+      color: #c0392b;
+      font-size: 0.9rem;
+    }
+
+    @media (max-width: 600px) {
+      .row { flex-direction: column; }
+      h1 { font-size: 1.5rem; }
+    }
+  </style>
+</head>
+<body>
+
+  <h1>Calculateur de score BLEU</h1>
+  <p class="subtitle">TP — Écrire un mission statement avec ChatGPT &nbsp;·&nbsp; Patrick Ruch &amp; Esteban Gaillac</p>
+
+  <div class="row">
+    <div class="col">
+      <label>Texte de référence</label>
+      <textarea id="ref" placeholder="Collez ici le vrai mission statement de l'entreprise (trouvé sur le site officiel)…"></textarea>
+    </div>
+    <div class="col">
+      <label>Texte généré (ChatGPT)</label>
+      <textarea id="cand" placeholder="Collez ici le mission statement généré par ChatGPT…"></textarea>
+    </div>
+  </div>
+
+  <button onclick="compute()">Calculer le score BLEU</button>
+
+  <div id="result"></div>
+
+  <p class="note">
+    Calcul effectué entièrement dans votre navigateur — aucune donnée n'est envoyée à un serveur.<br>
+    Implémentation : BLEU-4 lissé (smoothing method 1) avec pénalité de brièveté — équivalent à <code>sentence_bleu([ref], cand, smoothing_function=SmoothingFunction().method1)</code>.<br>
+    Note : BLEU-4 brut = 0 pour des textes courts sans 3/4-grams communs. BLEU-1 et BLEU-2 sont plus informatifs pour des mission statements.
+  </p>
+
+<script>
+// ── Tokenisation ──────────────────────────────────────────────────────────────
+function tokenize(text) {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9àâäéèêëîïôùûüœç\s'-]/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(t => t.length > 0);
+}
+
+// ── N-gram counts ─────────────────────────────────────────────────────────────
+function ngrams(tokens, n) {
+  const counts = {};
+  for (let i = 0; i <= tokens.length - n; i++) {
+    const key = tokens.slice(i, i + n).join('\x00');
+    counts[key] = (counts[key] || 0) + 1;
+  }
+  return counts;
+}
+
+// ── Clipped n-gram precision ──────────────────────────────────────────────────
+function precision(refTokens, candTokens, n) {
+  const candNg = ngrams(candTokens, n);
+  const refNg  = ngrams(refTokens,  n);
+
+  let numerator = 0, denominator = 0;
+  for (const [key, cnt] of Object.entries(candNg)) {
+    denominator += cnt;
+    numerator   += Math.min(cnt, refNg[key] || 0);
+  }
+  return denominator === 0 ? 0 : numerator / denominator;
+}
+
+// ── Brevity penalty ───────────────────────────────────────────────────────────
+function brevityPenalty(refLen, candLen) {
+  if (candLen >= refLen) return 1;
+  if (candLen === 0)     return 0;
+  return Math.exp(1 - refLen / candLen);
+}
+
+// ── Smoothed precision (method 1: add 1 to num & denom when count=0, n>1) ────
+// This avoids BLEU collapsing to 0 on short texts with no 3/4-gram matches.
+// Equivalent to NLTK SmoothingFunction().method1
+function smoothedPrecision(refTokens, candTokens, n) {
+  const p = precision(refTokens, candTokens, n);
+  if (p > 0 || n === 1) return p;
+  // Add-1 smoothing for n>1
+  const candNg = ngrams(candTokens, n);
+  const refNg  = ngrams(refTokens,  n);
+  const num = 1 + Object.entries(candNg).reduce((s,[k,c]) => s + Math.min(c, refNg[k]||0), 0);
+  const den = 1 + Object.values(candNg).reduce((s,c) => s+c, 0);
+  return num / den;
+}
+
+// ── BLEU-N (1 to 4) ───────────────────────────────────────────────────────────
+function bleu4(refText, candText) {
+  const ref  = tokenize(refText);
+  const cand = tokenize(candText);
+
+  if (ref.length === 0 || cand.length === 0) return null;
+
+  const bp = brevityPenalty(ref.length, cand.length);
+
+  // Raw precisions for display
+  const precisions = [];
+  // Smoothed precisions for score
+  const smoothed = [];
+  for (let n = 1; n <= 4; n++) {
+    precisions.push(precision(ref, cand, n));
+    smoothed.push(smoothedPrecision(ref, cand, n));
+  }
+
+  const logSum = smoothed.reduce((s, p) => s + Math.log(p), 0);
+  const score  = bp * Math.exp(logSum / 4);
+
+  // Also compute BLEU-1 and BLEU-2 (unsmoothed) for display
+  const bleu1 = bp * precisions[0];
+  const bleu2 = precisions[1] > 0
+    ? bp * Math.exp((Math.log(precisions[0]) + Math.log(precisions[1])) / 2)
+    : 0;
+
+  return { score, bleu1, bleu2, bp, precisions };
+}
+
+// ── Interpretation ────────────────────────────────────────────────────────────
+function interpret(score) {
+  if (score >= 0.5) return { cls: 'high', text: 'Très similaire — les deux textes partagent beaucoup de formulations communes.' };
+  if (score >= 0.2) return { cls: 'mid',  text: 'Similaire — idées communes mais formulations différentes.' };
+  if (score >= 0.05)return { cls: 'mid',  text: 'Peu similaire — quelques mots en commun mais textes très différents.' };
+  return              { cls: 'low',  text: 'Très différent — quasi aucun n-gram en commun.' };
+}
+
+// ── Main ──────────────────────────────────────────────────────────────────────
+function compute() {
+  const refText  = document.getElementById('ref').value.trim();
+  const candText = document.getElementById('cand').value.trim();
+  const div      = document.getElementById('result');
+  div.style.display = 'block';
+
+  if (!refText || !candText) {
+    div.innerHTML = '<div class="error-box">Veuillez remplir les deux champs.</div>';
+    return;
+  }
+
+  const res = bleu4(refText, candText);
+  if (!res) {
+    div.innerHTML = '<div class="error-box">Texte trop court pour calculer un score BLEU-4.</div>';
+    return;
+  }
+
+  const interp = interpret(res.score);
+
+  const rows = res.precisions.map((p, i) =>
+    `<tr>
+       <td>${i+1}-gram</td>
+       <td>${(p * 100).toFixed(2)} %</td>
+       <td>${p === 0 ? '<em>Aucun ' + (i+1) + '-gram commun</em>' : ''}</td>
+     </tr>`
+  ).join('');
+
+  div.innerHTML = `
+    <div class="row" style="margin-bottom:20px">
+      <div class="col score-box" style="text-align:center">
+        <div class="score-label">BLEU-1</div>
+        <div class="score-value ${res.bleu1>=0.3?'high':res.bleu1>=0.1?'mid':'low'}">${(res.bleu1*100).toFixed(1)}%</div>
+        <div class="score-interp" style="font-size:0.8rem">unigrams</div>
+      </div>
+      <div class="col score-box" style="text-align:center">
+        <div class="score-label">BLEU-2</div>
+        <div class="score-value ${res.bleu2>=0.15?'high':res.bleu2>=0.05?'mid':'low'}">${(res.bleu2*100).toFixed(1)}%</div>
+        <div class="score-interp" style="font-size:0.8rem">bi-grammes</div>
+      </div>
+      <div class="col score-box" style="text-align:center">
+        <div class="score-label">BLEU-4 (lissé)</div>
+        <div class="score-value ${interp.cls}">${(res.score*100).toFixed(1)}%</div>
+        <div class="score-interp" style="font-size:0.8rem">standard</div>
+      </div>
+    </div>
+    <div class="score-box" style="margin-bottom:20px">
+      <div class="score-label">Interprétation</div>
+      <div class="score-interp">${interp.text}</div>
+    </div>
+    <div class="details">
+      <table>
+        <thead>
+          <tr><th>N-gram</th><th>Précision brute</th><th>Note</th></tr>
+        </thead>
+        <tbody>
+          ${rows}
+          <tr><td>Pénalité de brièveté</td><td>${res.bp.toFixed(4)}</td>
+              <td>${res.bp < 1 ? 'Texte généré plus court que la référence' : 'Longueur OK'}</td></tr>
+        </tbody>
+      </table>
+    </div>`;
+}
+
+// Allow Enter in textarea without submitting
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.ctrlKey) compute();
+});
+</script>
+
+</body>
+</html>
